@@ -1,0 +1,99 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and state",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "country": { "type": "string" },
+        "role": { "type": "string", "enum": ["free", "verified", "admin"] },
+        "balance": { "type": "number" },
+        "referralCode": { "type": "string" },
+        "referredBy": { "type": "string" },
+        "kycStatus": { "type": "string", "enum": ["none", "pending", "approved", "rejected"] },
+        "consecutiveDays": { "type": "number" },
+        "lastTaskDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "country", "role", "balance", "referralCode", "kycStatus", "consecutiveDays"]
+    },
+    "KycSubmission": {
+      "title": "KycSubmission",
+      "description": "KYC verification request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "documentFrontUrl": { "type": "string" },
+        "documentBackUrl": { "type": "string" },
+        "selfieUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "documentFrontUrl", "documentBackUrl", "selfieUrl", "status", "submittedAt"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "YouTube video task",
+      "type": "object",
+      "properties": {
+        "url": { "type": "string" },
+        "title": { "type": "string" },
+        "activeDate": { "type": "string" },
+        "timeLimit": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["url", "title", "activeDate", "timeLimit", "createdAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "User completed task",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "videoId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "screenshotUrl": { "type": "string" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "videoId", "status", "screenshotUrl", "submittedAt"]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "User withdrawal request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "amount": { "type": "number" },
+        "network": { "type": "string", "enum": ["TRC20", "BEP20"] },
+        "walletAddress": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "requestedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "amount", "network", "walletAddress", "status", "requestedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles"
+    },
+    "kyc_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/KycSubmission" },
+      "description": "KYC submissions"
+    },
+    "videos/{videoId}": {
+      "schema": { "$ref": "#/entities/Video" },
+      "description": "Daily videos"
+    },
+    "tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Completed tasks"
+    },
+    "withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/Withdrawal" },
+      "description": "Withdrawal requests"
+    }
+  }
+}

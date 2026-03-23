@@ -1,0 +1,215 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    // Collection: users
+    // Document ID: userId
+    // Fields:
+    //   - email: string (required)
+    //   - country: string (required)
+    //   - role: string (required, 'free', 'verified', 'admin')
+    //   - balance: number (required)
+    //   - referralCode: string (required)
+    //   - referredBy: string (optional)
+    //   - kycStatus: string (required, 'none', 'pending', 'approved', 'rejected')
+    //   - consecutiveDays: number (required)
+    //   - lastTaskDate: string (optional)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: kyc_submissions
+    // Document ID: auto
+    // Fields:
+    //   - userId: string (required)
+    //   - fullName: string (required)
+    //   - documentFrontUrl: string (required)
+    //   - documentBackUrl: string (required)
+    //   - selfieUrl: string (required)
+    //   - status: string (required, 'pending', 'approved', 'rejected')
+    //   - submittedAt: timestamp (required)
+    //
+    // Collection: videos
+    // Document ID: auto
+    // Fields:
+    //   - url: string (required)
+    //   - title: string (required)
+    //   - activeDate: string (required)
+    //   - timeLimit: number (required)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: tasks
+    // Document ID: auto
+    // Fields:
+    //   - userId: string (required)
+    //   - videoId: string (required)
+    //   - status: string (required, 'pending', 'approved', 'rejected')
+    //   - screenshotUrl: string (required)
+    //   - submittedAt: timestamp (required)
+    //
+    // Collection: withdrawals
+    // Document ID: auto
+    // Fields:
+    //   - userId: string (required)
+    //   - amount: number (required)
+    //   - network: string (required, 'TRC20', 'BEP20')
+    //   - walletAddress: string (required)
+    //   - status: string (required, 'pending', 'approved', 'rejected')
+    //   - requestedAt: timestamp (required)
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+        ("email" in request.auth.token && request.auth.token.email == "marurbina312@gmail.com")
+      );
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    function isValidUser(data) {
+      let allowedRoles = ['free', 'verified', 'admin'];
+      let allowedKycStatuses = ['none', 'pending', 'approved', 'rejected'];
+      return hasRequiredFields(['email', 'country', 'role', 'balance', 'referralCode', 'kycStatus', 'consecutiveDays', 'createdAt']) &&
+             isValidEmail(data.email) &&
+             data.country is string && data.country.size() > 0 && data.country.size() <= 3 &&
+             data.role in allowedRoles &&
+             data.balance is number && data.balance >= 0 &&
+             data.referralCode is string && data.referralCode.size() > 0 && data.referralCode.size() <= 20 &&
+             data.kycStatus in allowedKycStatuses &&
+             data.consecutiveDays is number && data.consecutiveDays >= 0 &&
+             (data.createdAt is timestamp || data.createdAt is string) &&
+             (!('referredBy' in data) || (data.referredBy is string && data.referredBy.size() <= 20)) &&
+             (!('lastTaskDate' in data) || (data.lastTaskDate is string && data.lastTaskDate.size() <= 20));
+    }
+
+    function isValidKyc(data) {
+      let allowedStatuses = ['pending', 'approved', 'rejected'];
+      return hasRequiredFields(['userId', 'fullName', 'documentFrontUrl', 'documentBackUrl', 'selfieUrl', 'status', 'submittedAt']) &&
+             data.userId is string && data.userId.size() > 0 &&
+             data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 100 &&
+             data.documentFrontUrl is string && data.documentFrontUrl.size() > 0 && data.documentFrontUrl.size() <= 500 &&
+             data.documentBackUrl is string && data.documentBackUrl.size() > 0 && data.documentBackUrl.size() <= 500 &&
+             data.selfieUrl is string && data.selfieUrl.size() > 0 && data.selfieUrl.size() <= 500 &&
+             data.status in allowedStatuses &&
+             (data.submittedAt is timestamp || data.submittedAt is string);
+    }
+
+    function isValidVideo(data) {
+      return hasRequiredFields(['url', 'title', 'activeDate', 'timeLimit', 'createdAt']) &&
+             data.url is string && data.url.size() > 0 && data.url.size() <= 2000 &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 500 &&
+             data.activeDate is string && data.activeDate.size() > 0 && data.activeDate.size() <= 20 &&
+             data.timeLimit is number && data.timeLimit > 0 &&
+             (data.createdAt is timestamp || data.createdAt is string);
+    }
+
+    function isValidTask(data) {
+      let allowedStatuses = ['pending', 'approved', 'rejected'];
+      return hasRequiredFields(['userId', 'videoId', 'status', 'screenshotUrl', 'submittedAt']) &&
+             data.userId is string && data.userId.size() > 0 &&
+             data.videoId is string && data.videoId.size() > 0 &&
+             data.status in allowedStatuses &&
+             data.screenshotUrl is string && data.screenshotUrl.size() > 0 && data.screenshotUrl.size() <= 1048576 &&
+             (data.submittedAt is timestamp || data.submittedAt is string);
+    }
+
+    function isValidWithdrawal(data) {
+      let allowedNetworks = ['TRC20', 'BEP20'];
+      let allowedStatuses = ['pending', 'approved', 'rejected'];
+      return hasRequiredFields(['userId', 'amount', 'network', 'walletAddress', 'status', 'requestedAt']) &&
+             data.userId is string && data.userId.size() > 0 &&
+             data.amount is number && data.amount > 0 &&
+             data.network in allowedNetworks &&
+             data.walletAddress is string && data.walletAddress.size() > 0 && data.walletAddress.size() <= 100 &&
+             data.status in allowedStatuses &&
+             (data.requestedAt is timestamp || data.requestedAt is string);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Users can create their own profile, but only as 'free' role
+      allow create: if isOwner(userId) && 
+                    isValidUser(request.resource.data) && 
+                    (request.resource.data.role == 'free' || isAdmin()) &&
+                    (request.resource.data.balance == 0 || isAdmin()) &&
+                    (request.resource.data.kycStatus == 'none' || isAdmin());
+                    
+      // Users can update their own profile, but cannot change role or kycStatus (unless admin)
+      // For prototype: allow users to increment balance by exactly 0.10 for AI approved tasks
+      allow update: if (isOwner(userId) && isValidUser(request.resource.data) && 
+                        areImmutableFieldsUnchanged(['role', 'kycStatus', 'createdAt', 'referralCode', 'referredBy']) &&
+                        (request.resource.data.balance == resource.data.balance || 
+                         math.abs(request.resource.data.balance - (resource.data.balance + 0.10)) < 0.001)
+                       ) || 
+                    (isAdmin() && isValidUser(request.resource.data));
+    }
+
+    match /kyc_submissions/{submissionId} {
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated() && 
+                    request.resource.data.userId == request.auth.uid && 
+                    isValidKyc(request.resource.data) &&
+                    request.resource.data.status == 'pending';
+      allow update: if isAdmin() && isValidKyc(request.resource.data);
+    }
+
+    match /videos/{videoId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin() && isValidVideo(request.resource.data);
+    }
+
+    match /tasks/{taskId} {
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated() && 
+                    request.resource.data.userId == request.auth.uid && 
+                    isValidTask(request.resource.data) &&
+                    request.resource.data.status == 'pending';
+      allow update: if (isAuthenticated() && 
+                        resource.data.userId == request.auth.uid && 
+                        request.resource.data.userId == request.auth.uid && 
+                        isValidTask(request.resource.data) &&
+                        areImmutableFieldsUnchanged(['userId', 'videoId', 'screenshotUrl', 'submittedAt'])) || 
+                       (isAdmin() && isValidTask(request.resource.data));
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated() && 
+                    request.resource.data.userId == request.auth.uid && 
+                    isValidWithdrawal(request.resource.data) &&
+                    request.resource.data.status == 'pending';
+      allow update: if isAdmin() && isValidWithdrawal(request.resource.data);
+    }
+  }
+}
